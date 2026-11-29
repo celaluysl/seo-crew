@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# seo-crew ölçüm araçlarının başlatıcısı.
+# Kurulu ortam varsa onu, yoksa sistemdeki Python 3'ü kullanır (tarayıcı gerektirmeyen komutlar için).
+set -euo pipefail
+
+ev="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+export SEO_CREW_EV="$ev"
+export PYTHONPATH="$ev${PYTHONPATH:+:$PYTHONPATH}"
+export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$ev/tarayicilar}"
+
+if [[ -x "$ev/.venv/bin/python" ]]; then
+    exec "$ev/.venv/bin/python" -m seocrew "$@"
+fi
+for aday in python3 python; do
+    if command -v "$aday" >/dev/null 2>&1 && "$aday" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null; then
+        exec "$aday" -m seocrew "$@"
+    fi
+done
+echo "Python 3.10 ya da üstü gerekli." >&2
+exit 2
