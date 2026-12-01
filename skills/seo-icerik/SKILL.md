@@ -88,7 +88,7 @@ Raporu ve brifi sohbete kopyalama.
 
 ## Sınırlar
 
-- Metin, paragraf ya da taslak yazılmaz. Kullanıcı "içeriği de yaz" derse: bu skill yalnızca brif üretir; yazımı yazar yapar.
+- Metin, paragraf ya da taslak yazılmaz. Kullanıcı "içeriği de yaz" derse: bu skill yalnızca brif üretir; yazımı `/seo-yazar <brif dosyası>` yapar (kuruluysa onu öner).
 - Rakip sayfalarından yalnızca konu ve başlık listesi alınır; rakip metni yeniden yazdırılmaz.
 - Anahtar kelime araştırması, hangi sayfaların açılacağı, site envanteri ve kanibalizasyon kararı seo-strateji'nin; ölçümler ve schema seo-teknik'in; Google İşletme Profili ve yorumlar seo-yerel'in işidir.
 - Sıralama, trafik ya da yapay zekâ yanıtlarında kaynak gösterilme sözü verilmez; veri uydurulmaz.

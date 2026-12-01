@@ -18,6 +18,8 @@ Güncellendi: 2026-12-01
 | Yapay zekâ aramaları | erişim · görünürlük · doğruluk | … | … | [link] |
 | Strateji | çalışmadı | — | — | — |
 
+Yazı taslakları (`yazi-*/`) durum tablosuna girmez; varsa "Sıradaki adım"da anılır.
+
 ## Uyarılar
 Kısıtlı sektör, mevzuat ihlali, güvenlik açığı, askıdaki profil gibi puandan bağımsız konular.
 

@@ -105,6 +105,12 @@ ADIM_ISARETLERI = re.compile(
 OLCULU_SAYI = re.compile(
     r"\d[\d.,]*\s*(?:₺|tl\b|lira|%|gün|saat|dakika|dk\b|km\b|kg\b|adet|ay\b|yıl\b|m²|m2\b|kişi)|%\s*\d", re.I)
 
+# Yazarın bıraktığı açık yer tutucular: ölçüme girmez, ayrı sayılır.
+ACIK_YER_TUTUCU = re.compile(
+    r"\[\s*(?:B[İI]LG[İI]\s+GEREK[İI]YOR|G[ÖO]RSEL\s+BEKLEN[İI]YOR|YERLE[ŞS][İI]M)\b[^\]]*\]", re.I)
+UCLU_KALIBI = re.compile(r"(?<![\w'’-])([\w'’-]+), ([\w'’-]+) ve ([\w'’-]+)(?![\w'’-])")
+HAL_EKI = re.compile(r"(?:[ae]|[dt][ae]n?|l[ae]r\w*|[ıiuü]n[ıiuü]|s[ıiuü])$")
+
 TARIH_ETIKETI = re.compile(
     r"(yayınlanma|yayımlanma|yayınlandı|yayımlandı|güncellendi|güncelleme|son güncelleme|"
     r"yayın tarihi|güncelleme tarihi)(?: tarihi)?\s*:?\s*"
@@ -167,6 +173,59 @@ def kelimeler(metin: str) -> list[str]:
     return KELIME.findall(metin)
 
 
+def uclu_siralamalar(cumleler: list[str], sayilmayan: set[str] | None = None) -> dict:
+    """Tek kelimelik "x, y ve z" üçlülerini bulur ve ikiye ayırır.
+
+    kalip     sıfat ya da soyut ad üçlüsü ("hızlı, güvenli ve kolay"): üslup işareti
+    siralama  özel ad, hizmet, adım ya da sayı sıralaması ("Instagram, Facebook ve Twitter"): bilgi
+
+    Bir üçlü şu durumlarda sıralama sayılır: öğelerinden en az ikisi büyük harfle başlıyor, sayı
+    içeriyor ya da `sayilmayan` kümesinde (başlıklar ve bağlantı metinleri) geçiyor · dört ve daha çok
+    öğeli bir listenin sonu · iki noktadan sonra geliyor · ilk iki öğesi hâl ya da çoğul eki taşıyor
+    ("sınıfına, mevsime ve …"). Çok kelimeli öğeler ("kurumsal siteler, e-ticaret siteleri ve …")
+    hiç sayılmaz. Sezgiseldir: sonuç cümleleriyle listelenir ve elle doğrulanır.
+    İki araç da (metin, taslak) bu işlevi kullanır; sayıları aynıdır.
+    """
+    sayilmayan = sayilmayan or set()
+    kalip, siralama = [], []
+    for cumle in cumleler:
+        for es in UCLU_KALIBI.finditer(cumle):
+            ogeler = [es.group(1), es.group(2), es.group(3)]
+            ad_gibi = 0
+            for sira, oge in enumerate(ogeler):
+                bas = es.start() == 0 and sira == 0       # cümle başındaki büyük harf sayılmaz
+                if (oge[:1].isupper() and not bas) or any(h.isdigit() for h in oge) \
+                        or kucult(oge) in sayilmayan:
+                    ad_gibi += 1
+            oncesi = cumle[:es.start()].rstrip()
+            cekimli = all(len(o) > 4 and HAL_EKI.search(kucult(o)) for o in ogeler[:2])
+            liste = ad_gibi >= 2 or oncesi.endswith(",") or ":" in oncesi[-80:] or cekimli
+            kayit = {"ifade": es.group(0), "cumle": cumle[:240]}
+            (siralama if liste else kalip).append(kayit)
+    return {"sayi": len(kalip), "kalip": kalip, "siralama": siralama}
+
+
+def ust_bilgi_oku(taslak_yolu: str) -> dict | None:
+    """Yerel bir taslağın (`taslak-<sayfa>.html`) yanındaki `ust-bilgi-<sayfa>.md` dosyasından
+    title, description ve H1'i okur. Dosya yoksa None."""
+    klasor, ad = os.path.split(taslak_yolu)
+    if not ad.startswith("taslak-"):
+        return None
+    yol = os.path.join(klasor, "ust-bilgi-" + os.path.splitext(ad)[0][len("taslak-"):] + ".md")
+    if not os.path.exists(yol):
+        return None
+    with open(yol, encoding="utf-8") as dosya:
+        md = dosya.read()
+    sonuc: dict = {"dosya": yol}
+    for alan in ("title", "description", "h1"):
+        es = re.search(rf"^\s*[-*|]?\s*\**{alan}\**\s*(?::\**|\|)\s*(.+)$", md, re.I | re.M)
+        if es:
+            deger = es.group(1).strip().strip("|").strip().strip("`*").strip()
+            if deger and not re.fullmatch(r"[-: |]+", deger):
+                sonuc[alan] = deger
+    return sonuc
+
+
 class _BlokOkuyucu(HTMLParser):
     """Gövdeyi sırayla bloklara ayırır: başlık, paragraf, liste maddesi, hücre, diğer."""
 
@@ -177,6 +236,8 @@ class _BlokOkuyucu(HTMLParser):
         self.bloklar: list[dict] = []
         self._tampon: list[str] = []
         self._bag_uzunluk = 0
+        self._kalin_uzunluk = 0
+        self.gorseller: list[dict] = []
         self.sayac = {"liste": 0, "sirali_liste": 0, "tablo": 0, "gorsel": 0, "video": 0,
                       "iframe": 0}
         self.ana_var = False
@@ -191,6 +252,7 @@ class _BlokOkuyucu(HTMLParser):
         metin = _temiz("".join(self._tampon))
         self._tampon = []
         bag, self._bag_uzunluk = self._bag_uzunluk, 0
+        kalin, self._kalin_uzunluk = self._kalin_uzunluk, 0
         if not metin:
             return
         tip = next((e for e in reversed(self.yigin) if e in BLOK), "diger")
@@ -198,7 +260,8 @@ class _BlokOkuyucu(HTMLParser):
             "tip": tip, "metin": metin, "ana": self._ana(),
             "cercevede": self._icinde(html_oku.CERCEVE),
             "cerez": "cerez" in self.bayrak, "kart": "kart" in self.bayrak,
-            "bag_orani": round(min(bag, len(metin)) / len(metin), 2)})
+            "bag_orani": round(min(bag, len(metin)) / len(metin), 2),
+            "kalin_orani": round(min(kalin, len(metin)) / len(metin), 2)})
 
     def handle_starttag(self, etiket: str, oz: list) -> None:
         if etiket in BLOK or etiket in KAP or etiket == "br" and self.yigin[-1:] != ["p"]:
@@ -214,6 +277,12 @@ class _BlokOkuyucu(HTMLParser):
                 self.sayac["tablo"] += 1
             elif etiket == "img":
                 self.sayac["gorsel"] += 1
+                o = dict(oz)
+                kaynak = o.get("src") or o.get("data-src") or o.get("data-lazy-src") or ""
+                self.gorseller.append({
+                    "sonraki_blok": len(self.bloklar) + (1 if "".join(self._tampon).strip() else 0),
+                    "alt": o.get("alt"), "dosya": os.path.basename(urllib.parse.urlsplit(kaynak).path),
+                    "ana": self._ana()})
             elif etiket == "video":
                 self.sayac["video"] += 1
             elif etiket == "iframe":
@@ -252,6 +321,8 @@ class _BlokOkuyucu(HTMLParser):
         self._tampon.append(veri)
         if "a" in self.yigin:
             self._bag_uzunluk += len(veri.strip())
+        if "strong" in self.yigin or "b" in self.yigin:
+            self._kalin_uzunluk += len(veri.strip())
 
 
 def _html_bloklari(html: str) -> tuple[list[dict], dict, bool]:
@@ -262,6 +333,8 @@ def _html_bloklari(html: str) -> tuple[list[dict], dict, bool]:
         okuyucu._bosalt()
     except Exception:
         pass
+    for sira, b in enumerate(okuyucu.bloklar):
+        b["_sira"] = sira
     bloklar = [b for b in okuyucu.bloklar if not b["cercevede"]]
     # Çerez / izin bandı: sınıf adından ya da metninden tanınır; ana içerik sayılmaz.
     for i, b in enumerate(bloklar):
@@ -282,6 +355,7 @@ def _html_bloklari(html: str) -> tuple[list[dict], dict, bool]:
         for b in bloklar:
             b["kart"] = False
     okuyucu.sayac["_haric"] = haric
+    okuyucu.sayac["_gorseller"] = [g for g in okuyucu.gorseller if g["ana"] or not ana_etiket]
     return bloklar, okuyucu.sayac, ana_etiket
 
 
@@ -476,8 +550,8 @@ class _Bulgular:
         self.liste: list[dict] = []
 
     def ekle(self, kontrol: str, onem: str, kod: str, mesaj: str, kanit=None) -> None:
-        self.liste.append({"kontrol": kontrol, "onem": onem, "kod": kod, "mesaj": mesaj,
-                           "kanit": kanit})
+        self.liste.append({"kontrol": kontrol, "liste": "icerik", "onem": onem, "kod": kod,
+                           "mesaj": mesaj, "kanit": kanit})
 
 
 def _kalip_say(k_metin: str, kaliplar: list[str]) -> dict:
@@ -514,13 +588,44 @@ def _yer_durumu(metin: str | None, ifade: str) -> str:
     return "yok"
 
 
-def _metin_dosyasi_yaz(yol: str, kaynak: str, bloklar: list[dict], haric: dict) -> None:
-    """Ana içeriği blok blok düz metin olarak yazar: ajan sayfayı buradan okur ve alıntılar."""
+def _satirlara_bol(metin: str, genislik: int = 320) -> list[str]:
+    """Uzun bloğu kelime sınırlarından satırlara böler; hiçbir yeri kesmez, hiçbir şeyi atmaz."""
+    satirlar, simdiki = [], ""
+    for kelime in metin.split(" "):
+        if simdiki and len(simdiki) + 1 + len(kelime) > genislik:
+            satirlar.append(simdiki)
+            simdiki = kelime
+        else:
+            simdiki = f"{simdiki} {kelime}" if simdiki else kelime
+    if simdiki:
+        satirlar.append(simdiki)
+    return satirlar
+
+
+def _metin_dosyasi_yaz(yol: str, kaynak: str, bloklar: list[dict], haric: dict,
+                       gorseller: list[dict] | None = None) -> None:
+    """Ana içeriği blok blok düz metin olarak yazar: ajan sayfayı buradan okur ve alıntılar.
+
+    Blok hiçbir zaman kesilmez; 320 karakteri aşan blok kelime sınırından alt satıra geçer ve
+    devam satırları dört boşlukla başlar. Görseller metindeki yerlerinde `[gorsel]` satırı olarak yazılır."""
+    gorseller = sorted(gorseller or [], key=lambda g: g["sonraki_blok"])
     satirlar = [f"# kaynak: {kaynak}", f"# tarih: {datetime.date.today().isoformat()}",
-                f"# blok: {len(bloklar)} (çerez bandı hariç tutulan blok: {haric.get('cerez_blok', 0)})",
-                "# Her satır bir blok: [tip · işaretler] metin. İşaretler: kart = yazı kartı / özet kutusu,",
-                "# en / lorem = sayfa dilinden farklı blok, yer tutucu = şablon metni işareti.", ""]
+                f"# blok: {len(bloklar)} (çerez bandı hariç tutulan blok: {haric.get('cerez_blok', 0)})"
+                f" · görsel: {len(gorseller)}",
+                "# Her blok [tip · işaretler] ile başlar; uzun blok alt satırlara dört boşlukla devam eder (kesilmez).",
+                "# İşaretler: kart = yazı kartı / özet kutusu · en / lorem = sayfa dilinden farklı blok ·",
+                "# yer tutucu = şablon metni işareti · açık yer tutucu = yazarın [BİLGİ GEREKİYOR] notu ·",
+                "# başlık görünümlü = başlık etiketi olmayan ama başlık gibi biçimlenmiş kısa blok.",
+                "# [gorsel] satırları görselin alt metnini ve dosya adını verir (logo ve referans adları buradadır).", ""]
+
+    def gorsel_satiri(g: dict) -> str:
+        alt = "yok" if g["alt"] is None else f'"{g["alt"]}"'
+        return f'[gorsel] alt={alt} dosya="{g["dosya"]}"'
+    g_sira = 0
     for blok in bloklar:
+        while g_sira < len(gorseller) and gorseller[g_sira]["sonraki_blok"] <= blok.get("_sira", 0):
+            satirlar.append(gorsel_satiri(gorseller[g_sira]))
+            g_sira += 1
         isaret = [blok["tip"]]
         if blok.get("kart"):
             isaret.append("kart")
@@ -528,9 +633,16 @@ def _metin_dosyasi_yaz(yol: str, kaynak: str, bloklar: list[dict], haric: dict) 
             isaret.append(blok.get("dil") or "yabancı dil")
         if blok.get("yer_tutucu"):
             isaret.append("yer tutucu")
-        if blok["tip"] in BASLIK:
+        if blok.get("acik_yer_tutucu"):
+            isaret.append("açık yer tutucu")
+        if blok.get("baslik_gorunumlu"):
+            isaret.append("başlık görünümlü")
+        if blok["tip"] in BASLIK or blok.get("baslik_gorunumlu"):
             satirlar.append("")
-        satirlar.append(f"[{' · '.join(isaret)}] {blok['metin']}")
+        parcalar = _satirlara_bol(blok.get("ham_metin") or blok["metin"])
+        satirlar.append(f"[{' · '.join(isaret)}] {parcalar[0] if parcalar else ''}")
+        satirlar.extend("    " + parca for parca in parcalar[1:])
+    satirlar.extend(gorsel_satiri(g) for g in gorseller[g_sira:])
     with open(yol, "w", encoding="utf-8") as dosya:
         dosya.write("\n".join(satirlar) + "\n")
 
@@ -544,7 +656,10 @@ def olc(kaynak: str, *, ifade: str | None = None, karsilastir: str | None = None
     karsilastir    ikinci bir adres / dosya; verilirse iki metnin örtüşmesi hesaplanır
     metin_dosyasi  verilirse ana içerik blok blok bu dosyaya düz metin olarak yazılır
     """
-    sonuc: dict = {"kaynak": kaynak, "olgular": {}, "bulgular": [], "olculmeyen": [], "uyarilar": []}
+    sonuc: dict = {"kaynak": kaynak, "olgular": {}, "bulgular": [], "olculmeyen": [], "uyarilar": [],
+                   "kural_listesi": "icerik: bulgulardaki `kontrol` kimlikleri içerik kontrol listesine "
+                                    "aittir (her bulguda `liste: icerik`). Yazım kural listesindeki aynı "
+                                    "harfli kimliklerle aynı şey değildir."}
     okunan = _kaynagi_oku(kaynak)
     sonuc["kaynak_turu"] = okunan.get("tur")
     if okunan.get("hata"):
@@ -564,18 +679,51 @@ def olc(kaynak: str, *, ifade: str | None = None, karsilastir: str | None = None
         sayfa = html_oku.oku(okunan["html"])
         bloklar, sayac, ana_etiket = _html_bloklari(okunan["html"])
         haric = sayac.pop("_haric", {})
+        gorsel_listesi = sayac.pop("_gorseller", [])
         o["ana_icerik_kaynagi"] = "<main> / <article>" if ana_etiket else "gövde (menü, üst ve alt bilgi hariç)"
         o["bicim"] = sayac
         o["title"] = sayfa["titlelar"][0]["metin"] if sayfa["titlelar"] else None
         aciklama = html_oku.meta(sayfa, "description")
         o["description"] = _temiz(aciklama[0]) if aciklama else None
         o["html_lang"] = sayfa.get("html_lang")
+        # Yerel taslak: title ve description yanındaki üst bilgi dosyasındadır.
+        if okunan["tur"] == "html-dosya" and not o["title"]:
+            ust = ust_bilgi_oku(kaynak)
+            if ust:
+                o["title"] = ust.get("title")
+                o["description"] = o["description"] or ust.get("description")
+                o["ust_bilgi_dosyasi"] = ust["dosya"]
+            else:
+                sonuc["olculmeyen"].append(
+                    "Yerel HTML dosyasında <title> yok ve yanında ust-bilgi-<sayfa>.md bulunamadı: "
+                    "title ve description ölçülmedi")
     else:
         bloklar = _metin_bloklari(okunan["metin"])
         haric = {}
+        gorsel_listesi = []
         o["ana_icerik_kaynagi"] = "metin dosyası"
         o["bicim"] = {"liste": 0, "sirali_liste": 0, "tablo": 0, "gorsel": 0, "video": 0, "iframe": 0}
         sonuc["olculmeyen"].append("Metin dosyası: title, description, görsel ve bağlantı ölçülmedi")
+
+    # ---- açık yer tutucular ([BİLGİ GEREKİYOR: …]): sayılır, kelimeleri hiçbir ölçüme girmez
+    acik_tutucular: list[str] = []
+    for blok in bloklar:
+        bulunan = ACIK_YER_TUTUCU.findall(blok["metin"])
+        if not bulunan:
+            continue
+        acik_tutucular.extend(b_[:160] for b_ in bulunan)
+        blok["ham_metin"] = blok["metin"]
+        blok["acik_yer_tutucu"] = len(bulunan)
+        ayiklanmis = _temiz(re.sub(r"\s+([.,;:!?])", r"\1", ACIK_YER_TUTUCU.sub(" ", blok["metin"])))
+        ayiklanmis = re.sub(r"[\s:;,–-]+$", "", ayiklanmis) if not re.search(r"[.!?…]$", ayiklanmis) else ayiklanmis
+        blok["metin"] = ayiklanmis if (ayiklanmis or blok["tip"] not in BASLIK) else blok["metin"]
+    o["acik_yer_tutucu"] = {"sayi": len(acik_tutucular), "ornekler": acik_tutucular[:40]}
+    if acik_tutucular:
+        sonuc["uyarilar"].append(
+            f"{len(acik_tutucular)} açık yer tutucu var; kelimeleri sayımlara, tekrar listesine ve "
+            "okunabilirliğe katılmadı")
+    bloklar_tum = bloklar
+    bloklar = [blok for blok in bloklar if blok["metin"]]
 
     # ---- başlık ağacı ve bölümler
     bolumler: list[dict] = []
@@ -616,6 +764,19 @@ def olc(kaynak: str, *, ifade: str | None = None, karsilastir: str | None = None
     for blk in bloklar:
         if not blk["yer_tutucu"] and ayni.get(kucult(blk["metin"]), 0) >= 3:
             blk["yer_tutucu"] = f"aynı blok {ayni[kucult(blk['metin'])]} kez yinelenmiş"
+
+    # Başlık etiketi olmayan ama başlık gibi biçimlenmiş kısa bloklar (metin dosyasında işaretlenir)
+    sahte_baslik = set()
+    if "html" in okunan:
+        for _, ic in SAHTE_BASLIK.findall(okunan["html"]):
+            duz = _temiz(re.sub(r"<[^>]+>", " ", ic))
+            if duz and len(kelimeler(duz)) <= 12:
+                sahte_baslik.add(duz)
+    for blk in bloklar:
+        n = len(kelimeler(blk["metin"]))
+        blk["baslik_gorunumlu"] = blk["tip"] not in BASLIK and 0 < n <= 12 and (
+            blk["metin"] in sahte_baslik
+            or (blk.get("kalin_orani", 0) >= 0.9 and not re.search(r"[.!?…:]$", blk["metin"])))
 
     # Düzyazı: sayfanın kendi dilindeki, kendi paragrafları. Yazı kartları ve yabancı dil /
     # lorem ipsum blokları ölçüme (okunabilirlik, tekrar, üslup) girmez; ayrı sayılır.
@@ -712,12 +873,16 @@ def olc(kaynak: str, *, ifade: str | None = None, karsilastir: str | None = None
     o["bloklar"] = [{"sira": i + 1, "tip": blk["tip"], "kelime": len(kelimeler(blk["metin"])),
                      "duzyazi": id(blk) in duz_kimlik, "kart": bool(blk.get("kart")), "dil": blk["dil"],
                      "yabanci": blk["yabanci"], "yer_tutucu": blk["yer_tutucu"],
-                     "baslangic": blk["metin"][:200]} for i, blk in enumerate(bloklar[:400])]
+                     "acik_yer_tutucu": blk.get("acik_yer_tutucu", 0),
+                     "baslik_gorunumlu": blk.get("baslik_gorunumlu", False),
+                     "baslangic": (blk.get("ham_metin") or blk["metin"])[:200]}
+                    for i, blk in enumerate(bloklar[:400])]
     if len(bloklar) > 400:
         o["bloklar_kesildi"] = len(bloklar)
     if metin_dosyasi:
         try:
-            _metin_dosyasi_yaz(metin_dosyasi, sonuc.get("son_url") or kaynak, bloklar, haric)
+            _metin_dosyasi_yaz(metin_dosyasi, sonuc.get("son_url") or kaynak, bloklar_tum, haric,
+                               gorsel_listesi)
             sonuc["metin_dosyasi"] = metin_dosyasi
         except OSError as hata:
             sonuc["olculmeyen"].append(f"Metin dosyası yazılamadı: {hata}")
@@ -859,11 +1024,20 @@ def olc(kaynak: str, *, ifade: str | None = None, karsilastir: str | None = None
     for deger in maktadir:
         dizi = dizi + 1 if deger else 0
         en_uzun_dizi = max(en_uzun_dizi, dizi)
-    uclu = len(re.findall(r"\w+, \w+(?: \w+)? ve \w+", k_duz))
+    sayilmayan = {kucult(a["baslik"]) for a in agac}
+    for bag in (sayfa.get("baglantilar") or []) if sayfa else []:
+        if bag.get("metin"):
+            sayilmayan.add(kucult(_temiz(bag["metin"])))
+    uclu_dokum = uclu_siralamalar(cumleler, sayilmayan)
+    uclu = uclu_dokum["sayi"]
     o["uslup"] = {
         "dolgu_kaliplari": dolgu, "dolgu_toplam": sum(dolgu.values()),
         "maktadir_cumle_orani": round(sum(maktadir) / len(maktadir), 2) if maktadir else 0,
         "art_arda_maktadir": en_uzun_dizi, "uclu_siralama": uclu,
+        "uclu_ornekler": uclu_dokum["kalip"][:10],
+        "uclu_sayim_disi": {"sayi": len(uclu_dokum["siralama"]),
+                            "not": "özel ad / hizmet / sayı sıralaması; üslup işareti sayılmaz",
+                            "ornekler": [u["ifade"] for u in uclu_dokum["siralama"][:10]]},
         "bin_kelimede_dolgu": round(sum(dolgu.values()) * 1000 / max(1, len(duz_kelime)), 1)}
     kume = (len(dolgu) >= 4) + (en_uzun_dizi >= 3) + (o["uslup"]["bin_kelimede_dolgu"] >= 6) \
         + (len(duz_kelime) >= 300 and uclu * 1000 / len(duz_kelime) >= 8)
@@ -924,7 +1098,8 @@ def olc(kaynak: str, *, ifade: str | None = None, karsilastir: str | None = None
                    "tum_kelimeler_var_bitisik_degil · yok. Birebir eşleşme şart değildir. "
                    "Yoğunluk yüzdesi hesaplanmaz; hedef yoktur."}
         eksik = [alan for alan in ("title", "h1", "ilk_paragraf")
-                 if o["ifade"][alan] == "yok" and (alan != "title" or "html" in okunan)
+                 if o["ifade"][alan] == "yok"
+                 and (alan != "title" or ("html" in okunan and (o.get("title") or okunan["tur"] == "url")))
                  and not (alan == "h1" and not o["h1"])]
         if eksik:
             b.ekle("E01", "orta", "ifade_yeri",
@@ -1007,5 +1182,6 @@ def olc(kaynak: str, *, ifade: str | None = None, karsilastir: str | None = None
         "atesman": o.get("okunabilirlik", {}).get("atesman"),
         "ortalama_cumle": o.get("cumle", {}).get("ortalama_kelime"),
         "baslik": sum(o["baslik_sayisi"].values()), "bulgu": len(b.liste),
-        "yer_tutucu_blok": o["yer_tutucu"]["blok"], "olculmeyen": len(sonuc["olculmeyen"])}
+        "yer_tutucu_blok": o["yer_tutucu"]["blok"], "acik_yer_tutucu": o["acik_yer_tutucu"]["sayi"],
+        "olculmeyen": len(sonuc["olculmeyen"])}
     return sonuc

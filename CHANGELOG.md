@@ -1,5 +1,11 @@
 # Değişiklik kaydı
 
+## 2026-12-01 (2)
+
+- Yeni uzman: seo-yazar (125 kural; yaz, iyileştir, düzelt, hızlı, toplu). Brifi metne çevirir, bilgi uydurmaz, yayınlamaz
+- Yeni araç komutu: `taslak` (taslağın brife, izinli etiketlere ve Türkçe yazım kurallarına uyumu; kardeş taslaklar arası örtüşme)
+- `/seo` yönetici komutu içerik yazma isteklerini seo-yazar'a yönlendirir
+
 ## 2026-12-01
 
 - Dört yeni uzman: seo-icerik (75 kontrol; analiz ve brif), seo-strateji (93; kelime, sayfalar, envanter, plan), seo-yerel (134; denetim, rakip, şubeler, yorum), seo-ai-arama (115; denetim, ölçüm, doğruluk, erişim)

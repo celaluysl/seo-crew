@@ -1,6 +1,6 @@
 ---
 name: seo
-description: SEO ekibinin yöneticisi (Türkçe). Bir SEO isteğini doğru uzmana verir (seo-teknik, seo-icerik, seo-strateji, seo-yerel, seo-ai-arama), genel analizde uzmanları doğru sırayla çalıştırır ve raporlarını tek özette toplar. "/seo site.com" genel analiz, "/seo site.com <istek>" yönlendirme, "/seo durum site.com" rapor envanteri, "/seo plan site.com" yol haritası zinciri. Kullanıcı "siteyi analiz et", "SEO durumu nedir", "nereden başlayalım" dediğinde ya da hangi uzmanın gerektiği belli olmadığında kullan. Kendi ölçümü ve kontrol listesi yoktur.
+description: SEO ekibinin yöneticisi (Türkçe). Bir SEO isteğini doğru uzmana verir (seo-teknik, seo-icerik, seo-yazar, seo-strateji, seo-yerel, seo-ai-arama), genel analizde uzmanları doğru sırayla çalıştırır ve raporlarını tek özette toplar. "/seo site.com" genel analiz, "/seo site.com <istek>" yönlendirme, "/seo durum site.com" rapor envanteri, "/seo plan site.com" yol haritası zinciri. Kullanıcı "siteyi analiz et", "SEO durumu nedir", "nereden başlayalım" dediğinde ya da hangi uzmanın gerektiği belli olmadığında kullan. Kendi ölçümü ve kontrol listesi yoktur.
 argument-hint: "<site> [istek] | durum <site> | plan <site>"
 ---
 
@@ -29,6 +29,8 @@ Kullanıcının yazdığı: $ARGUMENTS
 | indeks, tarama, hız, robots, sitemap, canonical, schema hatası, yayın öncesi kontrol | seo-teknik | hızlı / tam / yayın öncesi / lansman |
 | "bu sayfanın içeriği nasıl", "içerik neden sıralanmıyor" | seo-icerik | analiz |
 | "şu konu / sayfa için brif" | seo-icerik | brif |
+| "şu sayfayı yaz", "içerik yaz", "brifi metne çevir", "kategori / hizmet metni yaz" | seo-yazar | yaz / iyileştir / hızlı / toplu (brif yoksa hızlı mod: önce brif çıkar) |
+| "taslağı düzelt" (içerik analizinden sonra) | seo-yazar | düzelt |
 | "hangi kelimeleri hedefleyelim" | seo-strateji | kelime |
 | "hangi sayfaları açalım / birleştirelim / silelim", site yapısı | seo-strateji | sayfalar / envanter |
 | "ne yapmalıyız", yol haritası | seo-strateji | plan |
@@ -36,7 +38,7 @@ Kullanıcının yazdığı: $ARGUMENTS
 | yapay zekâ yanıtlarında görünürlük, "ChatGPT bizi öneriyor mu", yapay zekânın marka hakkında söyledikleri | seo-ai-arama | denetim / ölçüm / doğruluk / erişim |
 | "siteyi analiz et", "genel durum" | genel analiz | — |
 | "geçen aya göre ne değişti" | ilgili uzman yeniden çalıştırılır; iki rapor tarihleriyle yan yana gösterilir | — |
-| backlink, reklam, sosyal medya yönetimi, içerik yazımı | kapsam dışı: "bu ekipte yok" de, uydurma | — |
+| backlink, reklam, sosyal medya yönetimi | kapsam dışı: "bu ekipte yok" de, uydurma | — |
 
 - Tek uzmana giden istekte o uzmanın skill'ini çağır (`/seo-teknik …` gibi); kendi başına ajanı başlatma, uzman skill'i kullanıcıyla kendi sorularını sorar.
 - İstek iki uzmana uyuyorsa ikisini adlandır, hangisiyle başlanacağını söyle; tahminle seçme.
@@ -82,6 +84,8 @@ Seçenekler: önerilen · yalnızca teknik · hepsi tam modda · başka.
 |---|---|
 | **1. dalga: tek mesajda, aynı anda** | `seo-teknik` · `seo-icerik` · `seo-yerel` (yalnızca yerel işletmede) |
 | **2. dalga: yalnızca istenirse** | `seo-strateji` (girdisi 1. dalganın raporlarıdır) · `seo-ai-arama` |
+
+Genel analiz **yazı yazdırmaz**: `seo-yazar` yalnızca kullanıcı açıkça içerik yazılmasını istediğinde çağrılır.
 
 Ajanları Agent aracıyla başlat. Her brifte: site, mod, rapor klasörü (`<rapor kökü>/<uzman>-<YYYY-AA-GG>/`; aynı gün ikinci çalıştırmada `-2`), işletme kartının yolu, kullanıcının verdiği ek bilgi, içerik için sayfa listesi.
 

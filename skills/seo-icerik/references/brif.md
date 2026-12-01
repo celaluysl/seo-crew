@@ -119,7 +119,7 @@ Hedef sistemler: Google'ın yapay zekâ özetleri ve yapay zekâ modu, ChatGPT, 
 - SSS yalnızca gerçek takip soruları için, sayfanın sonunda
 - Tarih yalnızca gerçek değişiklikte güncellenir
 - Yalnızca işletmenin verdiği gerçek yorumlar kullanılır
-- **Biçim etiketleri** (teslim HTML ise): `h1`-`h3`, `p`, `ul`, `ol`, `li`, `strong`, `em`, `table`; ilk paragraftan sonra `<!--more-->`
+- **Biçim etiketleri** (teslim HTML ise): `h1`-`h3`, `p`, `ul`, `ol`, `li`, `strong`, `em`, `a` (yalnızca `href`), `table` (ve `thead`, `tbody`, `tr`, `th`, `td`, `caption`), `blockquote`, `cite`; ilk paragraftan sonra `<!--more-->`
 
 ---
 

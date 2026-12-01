@@ -1,6 +1,6 @@
 # seo-crew
 
-A crew of Turkish-language SEO specialist agents for Claude Code. Each agent does one job: technical audits, content analysis and briefs, planning, local SEO, AI search visibility.
+A crew of Turkish-language SEO specialist agents for Claude Code. Each agent does one job: technical audits, content analysis and briefs, writing from briefs, planning, local SEO, AI search visibility.
 
 Claude Code için Türkçe SEO uzman ekibi. Her uzman tek bir işi yapar, kendi alanı dışındaki bulguyu ilgili uzmana devreder ve yalnızca rapor yazar.
 
@@ -11,6 +11,7 @@ Claude Code için Türkçe SEO uzman ekibi. Her uzman tek bir işi yapar, kendi 
 | `/seo` | **Yönetici.** İsteği doğru uzmana verir; genel analizde uzmanları sırayla çalıştırır ve raporlarını tek özette toplar. Kendi ölçümü yoktur | — |
 | `/seo-teknik` | Teknik SEO denetimi. Önce site geneli, sonra sayfa sayfa rapor; istenirse düzeltmeleri onayla koda uygular | 222 |
 | `/seo-icerik` | İçerik analizi ve yazara gidecek brif (yeni sayfa / iyileştirme). Her brifte yapay zekâ aramaları (GEO) bölümü. İçerik yazmaz | 75 |
+| `/seo-yazar` | Brifi metne çevirir: hizmet, kategori, blog, bölge ve ana sayfa metni. Bilgi uydurmaz; taslağı araçla ve brifle denetler; yayınlamaz | 125 kural |
 | `/seo-strateji` | Kelime planı, sayfa planı, içerik envanteri, 90 günlük yol haritası | 93 |
 | `/seo-yerel` | Harita ve yerel arama: Google İşletme Profili, ad-adres-telefon tutarlılığı, yorumlar, Yandex / Apple kayıtları, Türkiye mevzuatı | 134 |
 | `/seo-ai-arama` | Yapay zekâ yanıtlarında görünürlük: motor başına erişim, soru setiyle ölçüm, yapay zekânın marka hakkında söylediklerinin doğruluğu | 115 |
@@ -80,6 +81,12 @@ Oturumu sitenin proje klasöründe açmanız önerilir. Rapor `seo-raporlari/<al
 /seo-icerik brif "hedef ifade" https://site.com    yeni sayfa brifi
 /seo-icerik brif https://site.com/sayfa            mevcut sayfayı iyileştirme brifi
 
+/seo-yazar brif-dosyasi.md                         brifi taslağa çevirir (HTML + üst bilgi + notlar)
+/seo-yazar hizli "hedef ifade" https://ornek.com/kaynak   tek komut: önce brif, sonra taslak
+/seo-yazar iyilestir brif-dosyasi.md               mevcut sayfayı yeniden yazar, eski → yeni listesi verir
+/seo-yazar duzelt taslak.html analiz.md            içerik analizinin bulgularını düzeltir
+/seo-yazar toplu brif-klasoru/                     önce örnek sayfa, onaydan sonra kalanlar
+
 /seo-strateji kelime https://site.com              hedeflenecek ifadeler
 /seo-strateji sayfalar https://site.com            açılacak / birleştirilecek / kaldırılacak sayfalar
 /seo-strateji envanter https://site.com            sayfa sayfa karar (Search Console dışa aktarımıyla güçlenir)
@@ -104,6 +111,7 @@ Sınırlar, açıkça:
 - Yapay zekâ motorlarının bir kısmı girişsiz soru kabul etmez (1 Ara 2026: ChatGPT ve Gemini yanıt veriyor; Perplexity kayıt istiyor, Google bot denetimi gösteriyor). O motorlar için yanıtı kullanıcı yapıştırır, araç etiketler.
 - Arama aracı Türkiye konumlu değilse arama sonuçlarına dayanan kontroller "hipotez" olarak etiketlenir ve rapor, Türkiye'de yapmanız gereken aramaları listeler; sonuçları yapıştırdığınızda yalnızca o kontroller yenilenir.
 - Yapay zekâ yanıtları her soruşta değişir: sonuçlar tarihli anlık görünümdür ve oran olarak yazılır.
+- Yazar bilgi uydurmaz: fiyat, yorum, referans, ekip gibi bilgiler verilmediyse `[BİLGİ GEREKİYOR]` olarak kalır ve taslak "yayına hazır değil" etiketi alır. Siteye yazmaz, yayınlamaz.
 - Mevzuat notları bilgi amaçlıdır, hukuki görüş değildir.
 
 ## Ölçüm araçları
@@ -116,6 +124,7 @@ seo-crew sayfa https://site.com/          # tek sayfa denetimi
 seo-crew tarayici https://site.com/       # render, mobil görünüm, laboratuvar hız
 seo-crew hiz https://site.com/            # PageSpeed Insights
 seo-crew metin https://site.com/sayfa     # ana içerik, Türkçe okunabilirlik, ifade yerleşimi
+seo-crew taslak taslak.html --brif brif.md   # taslak brife ve yazım kurallarına uyuyor mu
 seo-crew gsc sorgular.csv                 # Search Console dışa aktarımından fırsatlar
 seo-crew kume sonuclar.json               # arama sonucu örtüşmesine göre kümeleme
 seo-crew harita "İşletme Adı İlçe"        # açık harita profili, yorum örneklemi

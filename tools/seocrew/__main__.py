@@ -13,6 +13,9 @@
   İçerik (seo-icerik)
     seo-crew metin <url|dosya>          ana içerik ölçümü, okunabilirlik, ifade yerleşimi
 
+  Yazım (seo-yazar)
+    seo-crew taslak <taslak.html>       taslak brife, izinli etiketlere ve yazım kurallarına uyuyor mu
+
   Planlama (seo-strateji)
     seo-crew gsc <dışa-aktarım.csv>     Search Console dışa aktarımından fırsatlar ve sayfa karar girdileri
     seo-crew kume <sonuclar.json>       arama sonucu örtüşmesine göre kümeleme
@@ -83,6 +86,13 @@ def _ayristirici() -> argparse.ArgumentParser:
     k.add_argument("--ifade", help="hedef ifade")
     k.add_argument("--karsilastir", help="örtüşmesi ölçülecek ikinci sayfa ya da dosya")
     k.add_argument("--metin-yaz", help="ana içeriğin blok blok yazılacağı .txt dosyası")
+
+    k = ekle("taslak", "taslağın brife ve yazım kurallarına uyumu")
+    k.add_argument("taslak", help="taslak dosyası (.html)")
+    k.add_argument("--brif", help="taslağın yazıldığı brif (.md)")
+    k.add_argument("--kardes", action="append", help="karşılaştırılacak kardeş taslak (yinelenebilir)")
+    k.add_argument("--sitemap", help="adres listesi dosyası ya da `seo-crew site` çıktısı")
+    k.add_argument("--yer-adi", action="append", help="araç listesinde olmayan yer adı (yinelenebilir)")
 
     k = ekle("gsc", "Search Console dışa aktarımı")
     k.add_argument("dosya", help="Sorgular (ya da Sayfalar) dışa aktarımı")
@@ -178,6 +188,9 @@ def _calistir(a: argparse.Namespace) -> dict:
         return metin.olc(_url_ya_da_dosya(a.kaynak), ifade=a.ifade,
                          karsilastir=_url_ya_da_dosya(a.karsilastir) if a.karsilastir else None,
                          metin_dosyasi=a.metin_yaz)
+    if a.komut == "taslak":
+        from . import taslak
+        return taslak.denetle(a.taslak, brif=a.brif, kardesler=a.kardes, sitemap=a.sitemap, yer_adlari=a.yer_adi)
     if a.komut == "gsc":
         from . import gsc
         marka = [m.strip() for m in (a.marka or "").split(",") if m.strip()]
