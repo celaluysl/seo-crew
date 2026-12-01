@@ -1,5 +1,15 @@
 # Değişiklik kaydı
 
+## 2026-12-01
+
+- Dört yeni uzman: seo-icerik (75 kontrol; analiz ve brif), seo-strateji (93; kelime, sayfalar, envanter, plan), seo-yerel (134; denetim, rakip, şubeler, yorum), seo-ai-arama (115; denetim, ölçüm, doğruluk, erişim)
+- `/seo` yönetici komutu: yönlendirme, genel analiz, ortak özet, `durum` ve `plan`
+- Ortak işletme kartı (`isletme.md`): uzmanlar aynı bilgiyi yeniden sormaz
+- Yeni araç komutları: `metin`, `gsc`, `kume`, `harita`, `nap`, `yz-erisim`, `yz-olgu`, `yz-sor`, `yz-etiket`, `yz-ozet`
+- Dört uzman gerçek bir sitede uçtan uca denendi; çıkan araç ve belge sorunları düzeltildi (adres çıkarımı, yanıt tamamlanma tespiti, kaynak / bağlantı ayrımı, yer tutucu içerik tespiti, Türkiye dışı arama sonuçları için yedek yol)
+- Bir komut hiç çalışamazsa kanıt dosyası yazılmaz; hata ekrana düşer
+- Türkiye mevzuatı maddeleri Resmî Gazete metinlerinden okunarak yazıldı (1 Ara 2026)
+
 ## 2026-11-30
 
 - Depo ekip yapısına göre kuruldu: `skills/`, `agents/`, `tools/`

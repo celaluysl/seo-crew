@@ -39,4 +39,5 @@ echo "  Araçlar: $araclar"
 
 echo
 echo "Kurulum tamam. Claude Code'da yeni bir oturum açıp şunu yazın:"
-echo "  /seo-teknik https://siteniz.com"
+echo "  /seo https://siteniz.com          (genel analiz)"
+echo "  /seo-teknik https://siteniz.com   (yalnızca teknik denetim)"
